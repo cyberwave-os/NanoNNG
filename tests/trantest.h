@@ -1268,6 +1268,11 @@ trantest_mqttv5_broker_send_recv(trantest *tt)
 		So(nng_recvmsg(tt->reqsock, &msg, 0) == 0);
 		So(nng_mqtt_msg_get_packet_type(msg) == NNG_MQTT_CONNACK);
 		rcp = nng_msg_get_conn_param(msg);
+		// the broker advertises its own receive limit
+		property_data *rcv_max = property_get_value(
+		    nng_mqtt_msg_get_connack_property(msg), RECEIVE_MAXIMUM);
+		So(rcv_max != NULL);
+		So(rcv_max->p_value.u16 == NANO_MAX_QOS_PACKET);
 
 		// Receive Maximum limits outstanding publishes, not session lifetime.
 		params.qos = 1;

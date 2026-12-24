@@ -850,7 +850,24 @@ nmq_connack_encode(nng_msg *msg, conf *conf, conn_param *cparam, uint8_t reason)
 			else
 				prop->data.p_value.u32 = cparam->max_packet_size;
 		}
+		// The list holds the client's CONNECT properties.  Advertise
+		// our own Receive Maximum, then put the client's back.
+		uint16_t client_rcv_max = 0;
+		prop = property_get(cparam->properties, RECEIVE_MAXIMUM);
+		if (prop != NULL) {
+			client_rcv_max         = prop->data.p_value.u16;
+			prop->data.p_value.u16 = NANO_MAX_QOS_PACKET;
+		} else {
+			property_append(cparam->properties,
+			    property_set_value_u16(
+			        RECEIVE_MAXIMUM, NANO_MAX_QOS_PACKET));
+		}
 		encode_properties(msg, cparam->properties, CMD_CONNACK);
+		if (prop != NULL) {
+			prop->data.p_value.u16 = client_rcv_max;
+		} else {
+			property_remove(cparam->properties, RECEIVE_MAXIMUM);
+		}
 	}
 
 	size_t         msg_len    = nng_msg_len(msg);

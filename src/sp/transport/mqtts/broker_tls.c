@@ -563,11 +563,6 @@ tlstran_pipe_send_cb(void *arg)
 
 	n   = nni_msg_len(msg);
 	cmd = nni_msg_cmd_type(msg);
-	// MQTT 5 receive credit returns only after the final ACK is sent.
-	if ((cmd == CMD_PUBACK || cmd == CMD_PUBCOMP) &&
-	    p->qrecv_quota < NANO_MAX_QOS_PACKET) {
-		p->qrecv_quota++;
-	}
 	if (cmd == CMD_CONNACK) {
 		header = nni_msg_body(msg);
 		// CONNACK variable header: acknowledge flags, then reason code.
@@ -1139,6 +1134,13 @@ tlstran_pipe_send_start_v4(tlstran_pipe *p, nni_msg *msg, nni_aio *aio)
 	return;
 
 send:
+	// Return MQTT 5 receive credit before writing the final ACK: the
+	// peer may send its next PUBLISH before the send callback runs.
+	if ((nni_msg_cmd_type(msg) == CMD_PUBACK ||
+	        nni_msg_cmd_type(msg) == CMD_PUBCOMP) &&
+	    p->qrecv_quota < NANO_MAX_QOS_PACKET) {
+		p->qrecv_quota++;
+	}
 	// have to alloc new msg due to TLS doesn't support scatter
 	nni_msg_alloc(&tmsg, 0);
 	txaio = p->txaio;

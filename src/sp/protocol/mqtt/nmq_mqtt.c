@@ -1307,6 +1307,16 @@ nano_pipe_recv_cb(void *arg)
 			nni_aio_set_msg(&p->aio_send, ack_msg);
 			nni_pipe_send(p->pipe, &p->aio_send);
 		} else {
+			// A lost ACK leaves the publisher's in-flight slot
+			// taken for good.  Leave room for a full window of
+			// ACKs on top of the configured queue length.
+			size_t ack_cap =
+			    (size_t) s->conf->msq_len + NANO_MAX_QOS_PACKET;
+			if (nni_lmq_full(&p->rlmq) &&
+			    nni_lmq_cap(&p->rlmq) < ack_cap &&
+			    nano_nni_lmq_resize(&p->rlmq, ack_cap) != 0) {
+				log_warn("cannot grow the send queue");
+			}
 			if (0 != nni_lmq_put(&p->rlmq, ack_msg)) {
 				log_warn("Warning! ack msg lost due to busy socket");
 				nni_msg_free(ack_msg);
