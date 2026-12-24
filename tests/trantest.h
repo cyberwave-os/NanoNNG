@@ -1269,6 +1269,18 @@ trantest_mqttv5_broker_send_recv(trantest *tt)
 		So(nng_mqtt_msg_get_packet_type(msg) == NNG_MQTT_CONNACK);
 		rcp = nng_msg_get_conn_param(msg);
 
+		// Receive Maximum limits outstanding publishes, not session lifetime.
+		params.qos = 1;
+		for (int i = 0; i < 10000; i++) {
+			trantest_mqtt_pub(tt->reqsock, false);
+			So(nng_ctx_recvmsg(work->ctx, &rmsg, 0) == 0);
+			So(nng_msg_get_type(rmsg) == CMD_PUBLISH);
+			So(nng_msg_get_pipe(rmsg).id == pipe.id);
+			conn_param_free(nng_msg_get_conn_param(rmsg));
+			nng_msg_free(rmsg);
+		}
+		params.qos = qos;
+
 		// client send sub & server send suback.
 		trantest_mqtt_sub_send(tt->reqsock, client, true);
 		So(nng_ctx_recvmsg(work->ctx, &rmsg, 0) == 0);

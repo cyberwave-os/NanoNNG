@@ -114,7 +114,8 @@ struct ws_pipe {
 	// must be atomic
 	nni_atomic_bool closed;
 	// MQTT V5
-	uint16_t    qrecv_quota;	//Not valid yet, due to NNG websocket limitation
+	uint16_t    qrecv_quota;
+	uint8_t     qos_ack_cmd; // WebSocket frees the sent message before the callback.
 	uint32_t    qsend_quota;
 	reason_code err_code; // work with closed flag
 };
@@ -181,9 +182,10 @@ wstran_pipe_qos_send_cb(void *arg)
 	}
 
 	nni_mtx_lock(&p->mtx);
-	qmsg = nni_aio_get_msg(qsaio);
-	if (qmsg != NULL)
-		nni_msg_free(qmsg);
+	if ((p->qos_ack_cmd == CMD_PUBACK || p->qos_ack_cmd == CMD_PUBCOMP) &&
+	    p->qrecv_quota < NANO_MAX_QOS_PACKET) {
+		p->qrecv_quota++;
+	}
 
 	if (nni_lmq_get(&p->rslmq, &qmsg) == 0) {
 		nni_iov iov[2];
@@ -191,6 +193,7 @@ wstran_pipe_qos_send_cb(void *arg)
 		iov[0].iov_buf = nni_msg_header(qmsg);
 		iov[1].iov_len = nni_msg_len(qmsg);
 		iov[1].iov_buf = nni_msg_body(qmsg);
+		p->qos_ack_cmd = nni_msg_cmd_type(qmsg);
 		nni_aio_set_msg(p->qsaio, qmsg);
 		// send ACK down...
 		nni_aio_set_iov(p->qsaio, 2, iov);
@@ -582,6 +585,7 @@ done:
 				iov[0].iov_buf = nni_msg_header(qmsg);
 				iov[1].iov_len = nni_msg_len(qmsg);
 				iov[1].iov_buf = nni_msg_body(qmsg);
+				p->qos_ack_cmd = ack_cmd;
 				nni_aio_set_msg(p->qsaio, qmsg);
 				// send ACK down...
 				nni_aio_set_iov(p->qsaio, 2, iov);
