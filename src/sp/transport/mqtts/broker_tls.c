@@ -1134,6 +1134,13 @@ tlstran_pipe_send_start_v4(tlstran_pipe *p, nni_msg *msg, nni_aio *aio)
 	return;
 
 send:
+	// Return MQTT 5 receive credit before writing the final ACK: the
+	// peer may send its next PUBLISH before the send callback runs.
+	if ((nni_msg_cmd_type(msg) == CMD_PUBACK ||
+	        nni_msg_cmd_type(msg) == CMD_PUBCOMP) &&
+	    p->qrecv_quota < NANO_MAX_QOS_PACKET) {
+		p->qrecv_quota++;
+	}
 	// have to alloc new msg due to TLS doesn't support scatter
 	nni_msg_alloc(&tmsg, 0);
 	txaio = p->txaio;
